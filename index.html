@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deutsch Ladder - Learn German from English</title>
+  <meta name="description" content="Learn German from English from beginner to advanced with guided lessons, vocabulary drills, and quizzes." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <header class="hero">
+    <nav class="top-nav">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">DE</span>
+        <span class="brand-text">Deutsch Ladder</span>
+      </div>
+      <a class="ghost-link" href="#pathway">Start Learning</a>
+    </nav>
+
+    <div class="hero-content">
+      <p class="eyebrow">English to German</p>
+      <h1>Climb from your first sentence to fluent-level expression.</h1>
+      <p class="hero-copy">
+        Structured lessons, essential grammar, useful real-life phrases, and level-based quizzes.
+        Built for learners moving from Beginner to Intermediate to Advanced.
+      </p>
+      <div class="hero-cta-row">
+        <button class="btn btn-secondary" id="resume-learning">Resume Progress</button>
+      </div>
+      <div class="stats-grid" aria-label="learning metrics">
+        <article>
+          <strong id="completed-lessons">0</strong>
+          <span>Lessons Completed</span>
+        </article>
+        <article>
+          <strong id="quiz-average">0%</strong>
+          <span>Quiz Accuracy</span>
+        </article>
+        <article>
+          <strong id="active-level">Beginner</strong>
+          <span>Current Focus</span>
+        </article>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="pathway" id="pathway">
+      <div class="section-head">
+        <p class="eyebrow">Learning Pathway</p>
+        <h2>Pick your level and start practicing immediately.</h2>
+      </div>
+
+      <div class="level-picker" role="tablist" aria-label="Choose level">
+        <button class="level-tab is-active" data-level="beginner" role="tab" aria-selected="true">Beginner</button>
+        <button class="level-tab" data-level="intermediate" role="tab" aria-selected="false">Intermediate</button>
+        <button class="level-tab" data-level="advanced" role="tab" aria-selected="false">Advanced</button>
+        <button class="level-tab" data-level="expert" role="tab" aria-selected="false">Expert</button>
+      </div>
+      <br />
+      <div class="chapter-picker" role="tablist" aria-label="Choose chapter">
+        <button class="chapter-tab is-active" data-chapter="grammar" role="tab" aria-selected="true">Grammar</button>
+        <button class="chapter-tab" data-chapter="vocabulary" role="tab" aria-selected="false">Vocabulary</button>
+        <button class="chapter-tab" data-chapter="phonology" role="tab" aria-selected="false">Phonology</button>
+        <button class="chapter-tab" data-chapter="speaking" role="tab" aria-selected="false">Speaking</button>
+        <button class="chapter-tab" data-chapter="listening" role="tab" aria-selected="false">Listening</button>
+        <button class="chapter-tab" data-chapter="writing" role="tab" aria-selected="false">Writing</button>
+      </div>
+
+      <div class="level-content">
+        <section class="card lesson-card">
+          <div class="card-head">
+            <h3 id="lesson-title">Beginner Essentials</h3>
+            <span class="badge" id="lesson-difficulty">A1</span>
+          </div>
+          <p id="lesson-description"></p>
+          <ul id="lesson-list"></ul>
+          <section class="teaching-panel" id="teaching-panel" aria-live="polite">
+            <h4 id="teaching-title">Teaching Notes</h4>
+            <div id="teaching-content"></div>
+          </section>
+          <button class="btn btn-primary" id="complete-lesson">Mark Lesson Complete</button>
+        </section>
+
+        <section class="card phrases-card">
+          <div class="card-head">
+            <h3 id="phrases-title">Useful Phrases</h3>
+            <div class="phrase-head-actions">
+              <button
+                class="info-button"
+                id="syntax-info-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="syntax-info-panel"
+                title="Open phrase syntax help"
+              >
+                i
+              </button>
+              <button class="btn btn-secondary audio-btn" id="speak-phrase" type="button">Speak Phrase</button>
+            </div>
+          </div>
+          <article class="phrase-block">
+            <p class="english" id="phrase-english"></p>
+            <p class="german" id="phrase-german"></p>
+          </article>
+          <div class="info-panel" id="syntax-info-panel" hidden>
+            <div class="info-panel-head">
+              <strong id="syntax-info-title">Phrase Syntax Notes</strong>
+              <button class="small-action" id="syntax-info-close" type="button">Close</button>
+            </div>
+            <ul id="syntax-info-list"></ul>
+          </div>
+          <button class="btn btn-secondary" id="next-phrase">Next Phrase</button>
+        </section>
+      </div>
+    </section>
+
+    <section class="quiz-zone" id="quiz-zone">
+      <div class="section-head">
+        <p class="eyebrow">Level Quiz</p>
+        <h2>Check your understanding in short bursts.</h2>
+      </div>
+
+      <div class="card quiz-card">
+        <p class="quiz-label" id="quiz-level-label">Beginner Grammar Quiz</p>
+        <p class="quiz-meta" id="variant-status">Variant 1/10 | Question 1/10</p>
+        <p class="quiz-meta" id="unlock-status">Pass 2 variants at 70% to unlock the next level for this chapter.</p>
+        <h3 id="quiz-question"></h3>
+        <div class="quiz-options" id="quiz-options"></div>
+        <div class="quiz-actions">
+          <button class="btn btn-secondary" id="toggle-variant">Toggle Variant</button>
+          <button class="btn btn-secondary" id="next-question">Next Question</button>
+          <button class="btn btn-primary" id="submit-answer">Submit Answer</button>
+        </div>
+        <p class="quiz-feedback" id="quiz-feedback" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="roadmap" id="roadmap">
+      <div class="section-head">
+        <p class="eyebrow">Milestones</p>
+        <h2>Your route from A1 to C1.</h2>
+      </div>
+      <div class="roadmap-grid" id="roadmap-grid"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Deutsch Ladder - A focused English-to-German study companion.</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
