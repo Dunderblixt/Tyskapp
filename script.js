@@ -13,6 +13,7 @@ const REQUIRED_PASSED_VARIANTS = 2;
 const VARIANT_COUNT = 5;
 const QUESTIONS_PER_VARIANT = 10;
 const MIN_QUESTION_POOL_SIZE = VARIANT_COUNT * QUESTIONS_PER_VARIANT;
+const MIN_PHRASES_PER_CHAPTER = MIN_QUESTION_POOL_SIZE;
 
 const GERMAN_TRANSLITERATION_MAP = {
   abschnittsuebergreifend: "abschnittsübergreifend",
@@ -2534,19 +2535,23 @@ function buildQuizVariants(baseQuestions) {
       }
 
       const source = uniquePool[sourceIdx];
+      const uniquenessKey = getVariantUniquenessKey(source);
+
+      if (uniquenessKey && usedResponseKeys.has(uniquenessKey)) {
+        sourceIdx = (sourceIdx + 1) % uniquePool.length;
+        continue;
+      }
 
       if (source.type === "text" || source.type === "speech") {
-        const responseKey = normalizeAnswerText(getCorrectAnswerText(source));
-        if (!responseKey || usedResponseKeys.has(responseKey)) {
-          sourceIdx = (sourceIdx + 1) % uniquePool.length;
-          continue;
-        }
-
-        usedResponseKeys.add(responseKey);
+        usedResponseKeys.add(uniquenessKey);
         usedIndexes.add(sourceIdx);
         questions.push({ ...source });
         sourceIdx = (sourceIdx + 1) % uniquePool.length;
         continue;
+      }
+
+      if (uniquenessKey) {
+        usedResponseKeys.add(uniquenessKey);
       }
 
       usedIndexes.add(sourceIdx);
@@ -2566,19 +2571,35 @@ function prepareQuizPools() {
   levelKeys.forEach((levelKey) => {
     chapterKeys.forEach((chapterKey) => {
       const chapterData = curriculum[levelKey].chapters[chapterKey];
-      chapterData.quiz = buildUniqueQuestionPool(chapterData.quiz, chapterData.phrases, chapterNames[chapterKey]);
+      const expandedPhrases = ensureMinimumPhraseCount(chapterData.phrases, MIN_PHRASES_PER_CHAPTER);
+      if (expandedPhrases.length > 0) {
+        chapterData.phrases = expandedPhrases;
+      }
+      chapterData.quiz = buildUniqueQuestionPool(
+        chapterData.quiz,
+        chapterData.phrases,
+        chapterNames[chapterKey],
+        chapterKey,
+        levelKey
+      );
     });
   });
 }
 
-function buildUniqueQuestionPool(baseQuestions, phrases, chapterLabel) {
-  let pool = dedupeQuestionPool(baseQuestions);
-
-  // Keep speaking/writing custom input/speech quizzes intact.
-  const hasTypedOrSpeech = pool.some((item) => item.type === "text" || item.type === "speech");
-  if (hasTypedOrSpeech) {
-    return pool;
+function buildUniqueQuestionPool(baseQuestions, phrases, chapterLabel, chapterKey, levelKey) {
+  if (chapterKey === "listening") {
+    return dedupeQuestionPool(buildListeningAutoQuiz(phrases, chapterLabel)).slice(0, MIN_QUESTION_POOL_SIZE);
   }
+
+  if (chapterKey === "speaking") {
+    return dedupeQuestionPool(buildSpeakingAutoQuiz(phrases, chapterLabel)).slice(0, MIN_QUESTION_POOL_SIZE);
+  }
+
+  if (chapterKey === "writing" && (levelKey === "advanced" || levelKey === "expert")) {
+    return dedupeQuestionPool(buildWritingTextInputQuiz(phrases, chapterLabel, levelKey)).slice(0, MIN_QUESTION_POOL_SIZE);
+  }
+
+  let pool = dedupeQuestionPool(baseQuestions);
 
   const generated = buildPhraseDerivedQuestions(phrases, chapterLabel, MIN_QUESTION_POOL_SIZE * 2);
   pool = dedupeQuestionPool(pool.concat(generated));
@@ -2729,40 +2750,82 @@ function buildGeneralAutoQuiz(phrases, chapterLabel) {
 
 function buildListeningAutoQuiz(phrases, chapterLabel) {
   const questions = [];
+  const needed = VARIANT_COUNT * QUESTIONS_PER_VARIANT;
+  const meaningPrompts = [
+    "Listen and choose the best English meaning.",
+    "Play the audio and identify the correct English translation.",
+    "Which English sentence matches what you hear?",
+    "Listen carefully and pick the English line with the same meaning.",
+    "Choose the English sentence that best fits the spoken German.",
+    "After listening, select the most accurate English interpretation."
+  ];
+  const transcriptPrompts = [
+    "Listen and choose the exact German phrase you hear.",
+    "Play the clip and identify the spoken German sentence.",
+    "Which written German line matches the audio exactly?",
+    "Select the German transcript that matches the recording.",
+    "Pick the sentence that reproduces the spoken German.",
+    "After listening, choose the exact German wording you heard."
+  ];
 
-  for (let i = 0; i < 10; i += 1) {
-    const source = phrases[i % phrases.length];
-    const distractorA = phrases[(i + 1) % phrases.length];
-    const distractorB = phrases[(i + 2) % phrases.length];
-    const distractorC = phrases[(i + 3) % phrases.length];
+  if (!Array.isArray(phrases) || phrases.length === 0) {
+    return questions;
+  }
 
-    if (i % 2 === 0) {
-      const options = dedupeOptions([source.english, distractorA.english, distractorB.english, distractorC.english]);
-      const fixed = padOptions(options, source.english);
+  for (let i = 0; i < needed; i += 1) {
+    const sourceIdx = i % phrases.length;
+    const source = phrases[sourceIdx];
+    const offset = Math.floor(i / phrases.length);
+    const distractorA = phrases[(sourceIdx + 1 + offset) % phrases.length];
+    const distractorB = phrases[(sourceIdx + 2 + offset) % phrases.length];
+    const distractorC = phrases[(sourceIdx + 3 + offset) % phrases.length];
+    const useMeaning = i % 2 === 0;
+
+    if (useMeaning) {
+      const meaningTemplate = meaningPrompts[(sourceIdx + offset) % meaningPrompts.length];
+      const meaningOptions = dedupeOptions([source.english, distractorA.english, distractorB.english, distractorC.english]);
+      const meaningFixed = padOptions(meaningOptions, source.english);
       questions.push({
-        question: `${chapterLabel}: Listen and choose the best English meaning.`,
-        promptHint: "Play the German audio, then choose the matching translation.",
+        question: `${chapterLabel}: ${meaningTemplate}`,
+        promptHint: "Play the German audio, then choose the matching English meaning.",
         audioText: source.german,
         audioLang: "de-DE",
-        options: fixed,
-        answer: fixed.indexOf(source.english)
+        options: meaningFixed,
+        answer: meaningFixed.indexOf(source.english)
       });
       continue;
     }
 
-    const options = dedupeOptions([source.german, distractorA.german, distractorB.german, distractorC.german]);
-    const fixed = padOptions(options, source.german);
+    const transcriptTemplate = transcriptPrompts[(sourceIdx + offset) % transcriptPrompts.length];
+    const transcriptOptions = dedupeOptions([source.german, distractorA.german, distractorB.german, distractorC.german]);
+    const transcriptFixed = padOptions(transcriptOptions, source.german);
     questions.push({
-      question: `${chapterLabel}: Listen and choose the exact German phrase you hear.`,
-      promptHint: "Play the audio and identify the spoken German phrase.",
+      question: `${chapterLabel}: ${transcriptTemplate}`,
+      promptHint: "Play the audio and identify the exact German sentence.",
       audioText: source.german,
       audioLang: "de-DE",
-      options: fixed,
-      answer: fixed.indexOf(source.german)
+      options: transcriptFixed,
+      answer: transcriptFixed.indexOf(source.german)
     });
   }
 
-  return questions;
+  return dedupeQuestionPool(questions).slice(0, needed);
+}
+
+function getVariantUniquenessKey(question) {
+  if (!question) {
+    return "";
+  }
+
+  if (question.type === "text" || question.type === "speech") {
+    return normalizeAnswerText(getCorrectAnswerText(question));
+  }
+
+  if (question.audioText) {
+    return `audio::${normalizeAnswerText(question.audioText)}`;
+  }
+
+  return "";
 }
 
 function buildSpeakingAutoQuiz(phrases, chapterLabel) {
@@ -2787,18 +2850,25 @@ function buildSpeakingAutoQuiz(phrases, chapterLabel) {
 
   const needed = VARIANT_COUNT * QUESTIONS_PER_VARIANT;
 
-  phrases.forEach((source) => {
-    promptTemplates.forEach((template) => {
-      questions.push({
-        type: "speech",
-        question: `${chapterLabel}: ${template.replace("{en}", source.english)}`,
-        promptHint: "Play the target audio, then use your microphone and submit when your spoken phrase matches.",
-        audioText: source.german,
-        audioLang: "de-DE",
-        expectedSpeech: source.german
-      });
+  if (!Array.isArray(phrases) || phrases.length === 0) {
+    return questions;
+  }
+
+  for (let i = 0; i < needed; i += 1) {
+    const phraseIdx = i % phrases.length;
+    const templateIdx = Math.floor(i / phrases.length) % promptTemplates.length;
+    const source = phrases[phraseIdx];
+    const template = promptTemplates[templateIdx];
+
+    questions.push({
+      type: "speech",
+      question: `${chapterLabel}: ${template.replace("{en}", source.english)}`,
+      promptHint: "Play the target audio, then use your microphone and submit when your spoken phrase matches.",
+      audioText: source.german,
+      audioLang: "de-DE",
+      expectedSpeech: source.german
     });
-  });
+  }
 
   return dedupeQuestionPool(questions).slice(0, needed);
 }
@@ -2894,6 +2964,135 @@ function buildWritingTextInputQuiz(phrases, chapterLabel, levelKey) {
   }
 
   return dedupeQuestionPool(questions).slice(0, needed);
+}
+
+function ensureMinimumPhraseCount(phrases, minCount) {
+  if (!Array.isArray(phrases) || phrases.length === 0) {
+    return [];
+  }
+
+  const target = Math.max(phrases.length, minCount || 0);
+  const expanded = dedupePhrasePairs(phrases);
+  const base = expanded.slice();
+
+  if (expanded.length === 0 || expanded.length >= target) {
+    return expanded;
+  }
+
+  let cursor = 0;
+  const maxIterations = target * 4;
+  while (expanded.length < target) {
+    if (cursor >= maxIterations) {
+      break;
+    }
+
+    const first = base[cursor % base.length];
+    const second = base[(cursor + 1) % base.length];
+    const style = Math.floor(cursor / base.length) % 6;
+    const englishA = trimSentenceEnding(first.english);
+    const englishB = lowercaseFirst(trimSentenceEnding(second.english));
+    const germanA = trimSentenceEnding(first.german);
+    const germanB = lowercaseFirst(trimSentenceEnding(second.german));
+    const pair = buildSyntheticPhrasePair(englishA, englishB, germanA, germanB, style);
+
+    expanded.push(pair);
+    cursor += 1;
+
+    const deduped = dedupePhrasePairs(expanded);
+    if (deduped.length === expanded.length) {
+      continue;
+    }
+
+    if (deduped.length === expanded.length - 1) {
+      expanded.length = 0;
+      expanded.push(...deduped);
+      continue;
+    }
+
+    expanded.length = 0;
+    expanded.push(...deduped);
+  }
+
+  return expanded;
+}
+
+function buildSyntheticPhrasePair(englishA, englishB, germanA, germanB, style) {
+  if (style === 0) {
+    return {
+      english: `${englishA}. Also, ${englishB}.`,
+      german: `${germanA}. Ausserdem ${germanB}.`
+    };
+  }
+
+  if (style === 1) {
+    return {
+      english: `${englishA}, and then ${englishB}.`,
+      german: `${germanA}, und dann ${germanB}.`
+    };
+  }
+
+  if (style === 2) {
+    return {
+      english: `${englishA}; meanwhile, ${englishB}.`,
+      german: `${germanA}; waehrenddessen ${germanB}.`
+    };
+  }
+
+  if (style === 3) {
+    return {
+      english: `First: ${englishA}. Next: ${englishB}.`,
+      german: `Zuerst: ${germanA}. Danach: ${germanB}.`
+    };
+  }
+
+  if (style === 4) {
+    return {
+      english: `${englishA} because ${englishB}.`,
+      german: `${germanA}, weil ${germanB}.`
+    };
+  }
+
+  return {
+    english: `Context: ${englishA}. Additional point: ${englishB}.`,
+    german: `Kontext: ${germanA}. Zusaetzlicher Punkt: ${germanB}.`
+  };
+}
+
+function dedupePhrasePairs(phrases) {
+  const seen = new Set();
+  const unique = [];
+
+  phrases.forEach((pair) => {
+    if (!pair || typeof pair.english !== "string" || typeof pair.german !== "string") {
+      return;
+    }
+
+    const key = `${pair.english}|||${pair.german}`;
+    if (seen.has(key)) {
+      return;
+    }
+
+    seen.add(key);
+    unique.push({ english: pair.english, german: pair.german });
+  });
+
+  return unique;
+}
+
+function trimSentenceEnding(text) {
+  if (typeof text !== "string") {
+    return "";
+  }
+
+  return text.trim().replace(/[.!?]+$/g, "");
+}
+
+function lowercaseFirst(text) {
+  if (typeof text !== "string" || text.length === 0) {
+    return "";
+  }
+
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 function normalizeAnswerText(value) {
