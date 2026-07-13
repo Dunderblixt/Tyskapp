@@ -10,7 +10,9 @@ const chapterNames = {
 const levelOrder = ["beginner", "intermediate", "advanced", "expert"];
 const PASS_PERCENT = 70;
 const REQUIRED_PASSED_VARIANTS = 2;
-const VARIANT_COUNT = 10;
+const VARIANT_COUNT = 5;
+const QUESTIONS_PER_VARIANT = 10;
+const MIN_QUESTION_POOL_SIZE = VARIANT_COUNT * QUESTIONS_PER_VARIANT;
 
 const GERMAN_TRANSLITERATION_MAP = {
   abschnittsuebergreifend: "abschnittsübergreifend",
@@ -1379,7 +1381,15 @@ const supplementalChapters = {
         { english: "The evidence appears robust, yet the sample remains limited", german: "Die Evidenz wirkt belastbar, doch die Stichprobe bleibt begrenzt" },
         { english: "This argument is plausible but insufficiently supported", german: "Dieses Argument ist plausibel, aber unzureichend belegt" },
         { english: "In conclusion, the current model requires revision", german: "Zusammenfassend bedarf das aktuelle Modell einer Ueberarbeitung" },
-        { english: "The following section outlines the main implications", german: "Der folgende Abschnitt skizziert die zentralen Implikationen" }
+        { english: "The following section outlines the main implications", german: "Der folgende Abschnitt skizziert die zentralen Implikationen" },
+        { english: "Although the trend is encouraging, the variance remains substantial", german: "Obwohl der Trend ermutigend ist, bleibt die Varianz erheblich" },
+        { english: "A careful comparison reveals notable methodological differences", german: "Ein sorgfaeltiger Vergleich zeigt deutliche methodische Unterschiede" },
+        { english: "The proposed framework improves transparency across departments", german: "Der vorgeschlagene Rahmen verbessert die Transparenz ueber alle Abteilungen hinweg" },
+        { english: "Without clearer definitions, the findings remain open to interpretation", german: "Ohne klarere Definitionen bleiben die Ergebnisse interpretationsoffen" },
+        { english: "The revised estimate accounts for seasonal fluctuations", german: "Die ueberarbeitete Schaetzung beruecksichtigt saisonale Schwankungen" },
+        { english: "From a practical standpoint, the transition should be phased", german: "Aus praktischer Sicht sollte der Uebergang schrittweise erfolgen" },
+        { english: "The report distinguishes short-term gains from structural effects", german: "Der Bericht unterscheidet kurzfristige Gewinne von strukturellen Effekten" },
+        { english: "This recommendation aligns with the broader strategic objective", german: "Diese Empfehlung steht im Einklang mit dem uebergeordneten strategischen Ziel" }
       ]
     }
   },
@@ -1426,7 +1436,15 @@ const supplementalChapters = {
         { english: "The revised formulation improves clarity without reducing scope", german: "Die ueberarbeitete Formulierung verbessert die Klarheit, ohne den Umfang zu verringern" },
         { english: "This section differentiates evidence from interpretation", german: "Dieser Abschnitt trennt Evidenz von Interpretation" },
         { english: "A stronger claim would require additional longitudinal data", german: "Eine staerkere Behauptung wuerde zusaetzliche longitudinale Daten erfordern" },
-        { english: "The final paragraph synthesizes the argument and its limits", german: "Der letzte Absatz synthetisiert das Argument und seine Grenzen" }
+        { english: "The final paragraph synthesizes the argument and its limits", german: "Der letzte Absatz synthetisiert das Argument und seine Grenzen" },
+        { english: "The manuscript maintains precision while reducing redundancy", german: "Das Manuskript wahrt Praezision und reduziert zugleich Redundanz" },
+        { english: "Any causal inference must remain conditional at this stage", german: "Jede kausale Schlussfolgerung muss in diesem Stadium bedingt bleiben" },
+        { english: "The appendix provides a transparent account of each assumption", german: "Der Anhang liefert eine transparente Darstellung jeder Annahme" },
+        { english: "A narrower claim would better reflect the available evidence", german: "Eine engere Behauptung wuerde die verfuegbare Evidenz besser widerspiegeln" },
+        { english: "The argument gains coherence through explicit transition markers", german: "Das Argument gewinnt durch explizite Uebergangsmarker an Kohaerenz" },
+        { english: "This interpretation avoids overstatement without weakening the conclusion", german: "Diese Interpretation vermeidet Uebertreibung, ohne die Schlussfolgerung zu schwaechen" },
+        { english: "Terminological consistency is essential for analytical credibility", german: "Terminologische Konsistenz ist fuer die analytische Glaubwuerdigkeit wesentlich" },
+        { english: "The revised structure foregrounds the key limitations", german: "Die ueberarbeitete Struktur stellt die zentralen Grenzen in den Vordergrund" }
       ]
     }
   }
@@ -1467,7 +1485,6 @@ const nextQuestionBtn = document.getElementById("next-question");
 const toggleVariantBtn = document.getElementById("toggle-variant");
 const quizLevelLabel = document.getElementById("quiz-level-label");
 const variantStatus = document.getElementById("variant-status");
-const unlockStatus = document.getElementById("unlock-status");
 const quizQuestion = document.getElementById("quiz-question");
 const quizOptions = document.getElementById("quiz-options");
 const quizFeedback = document.getElementById("quiz-feedback");
@@ -1485,6 +1502,7 @@ const levelKeys = Object.keys(curriculum);
 const chapterKeys = Object.keys(chapterNames);
 const PROGRESS_KEY = "deutsch-ladder-progress";
 
+prepareQuizPools();
 initializeQuizVariants();
 const phraseAlignmentCache = buildPhraseAlignmentCache();
 
@@ -1513,15 +1531,6 @@ levelTabs.forEach((tab) => {
     const nextLevel = tab.dataset.level;
     const chapter = progress.activeChapter;
 
-    if (!isLevelUnlocked(nextLevel, chapter)) {
-      const requiredFrom = previousLevel(nextLevel);
-      const passedCount = getPassedVariantCount(requiredFrom, chapter);
-      quizFeedback.className = "quiz-feedback bad";
-      quizFeedback.textContent = `Locked. Pass ${REQUIRED_PASSED_VARIANTS} variants in ${curriculum[requiredFrom].levelName} ${chapterNames[chapter]} (70%+) to unlock.`;
-      unlockStatus.textContent = `${curriculum[requiredFrom].levelName} ${chapterNames[chapter]} passed variants: ${passedCount}/${REQUIRED_PASSED_VARIANTS}`;
-      return;
-    }
-
     renderLevel(nextLevel, chapter);
     saveProgress();
   });
@@ -1530,11 +1539,8 @@ levelTabs.forEach((tab) => {
 chapterTabs.forEach((tab) => {
   tab.addEventListener("click", () => {
     const nextChapter = tab.dataset.chapter;
-    const adjustedLevel = isLevelUnlocked(progress.activeLevel, nextChapter)
-      ? progress.activeLevel
-      : highestUnlockedLevel(nextChapter);
 
-    renderLevel(adjustedLevel, nextChapter);
+    renderLevel(progress.activeLevel, nextChapter);
     saveProgress();
   });
 });
@@ -1693,20 +1699,13 @@ nextQuestionBtn.addEventListener("click", () => {
 });
 
 resumeLearningBtn.addEventListener("click", () => {
-  const adjustedLevel = isLevelUnlocked(progress.activeLevel, progress.activeChapter)
-    ? progress.activeLevel
-    : highestUnlockedLevel(progress.activeChapter);
-
-  renderLevel(adjustedLevel, progress.activeChapter);
+  renderLevel(progress.activeLevel, progress.activeChapter);
   document.getElementById("pathway").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 function renderLevel(levelKey, chapterKey) {
   const safeChapter = chapterNames[chapterKey] ? chapterKey : defaultProgress.activeChapter;
-  const requestedLevel = curriculum[levelKey] ? levelKey : defaultProgress.activeLevel;
-  const safeLevel = isLevelUnlocked(requestedLevel, safeChapter)
-    ? requestedLevel
-    : highestUnlockedLevel(safeChapter);
+  const safeLevel = curriculum[levelKey] ? levelKey : defaultProgress.activeLevel;
 
   progress.activeLevel = safeLevel;
   progress.activeChapter = safeChapter;
@@ -1716,13 +1715,12 @@ function renderLevel(levelKey, chapterKey) {
 
   levelTabs.forEach((tab) => {
     const tabLevel = tab.dataset.level;
-    const unlocked = isLevelUnlocked(tabLevel, safeChapter);
     const isActive = tabLevel === safeLevel;
 
-    tab.disabled = !unlocked;
+    tab.disabled = false;
     tab.classList.toggle("is-active", isActive);
     tab.setAttribute("aria-selected", String(isActive));
-    tab.title = unlocked ? "" : `Locked for ${chapterNames[safeChapter]} chapter`;
+    tab.title = "";
   });
 
   chapterTabs.forEach((tab) => {
@@ -1749,7 +1747,6 @@ function renderLevel(levelKey, chapterKey) {
 
   renderPhrase(safeLevel, safeChapter);
   renderQuiz(safeLevel, safeChapter);
-  renderUnlockStatus(safeLevel, safeChapter);
   updateMetrics();
 }
 
@@ -1852,8 +1849,8 @@ function getGrammarTeachingSections(levelKey) {
       {
         title: "Word-order logic",
         items: [
-          "Main clause uses verb-second: Heute lerne ich Deutsch.",
-          "Yes/no question moves verb to first position: Lernst du heute?",
+          "Main clause uses verb-second: Heute lerne ich Deutsch. (= Today I learn German.)",
+          "Yes/no question moves verb to first position: Lernst du heute? (= Are you learning today?)",
           "Time-Manner-Place is a useful default for sentence expansion."
         ]
       }
@@ -1866,15 +1863,15 @@ function getGrammarTeachingSections(levelKey) {
         title: "Case and role marking",
         items: [
           "Subject is nominative; direct object is often accusative.",
-          "Dative verbs/prepositions change article forms: mit dem, zu der/ zur."
+          "Dative verbs/prepositions change article forms: mit dem Mann (= with the man), zu der Schule / zur Schule (= to the school)."
         ]
       },
       {
         title: "Complex sentence order",
         items: [
-          "Subordinate clauses send finite verb to the end: ..., weil ich heute arbeite.",
-          "After a subordinate clause, main clause still keeps verb-second: Wenn ich Zeit habe, komme ich.",
-          "In perfect tense, participle usually goes to clause end: Ich habe das Buch gelesen."
+          "Subordinate clauses send finite verb to the end: ..., weil ich heute arbeite. (= ...because I work today.)",
+          "After a subordinate clause, main clause still keeps verb-second: Wenn ich Zeit habe, komme ich. (= When I have time, I will come.)",
+          "In perfect tense, participle usually goes to clause end: Ich habe das Buch gelesen. (= I have read the book.)"
         ]
       },
       {
@@ -1883,7 +1880,7 @@ function getGrammarTeachingSections(levelKey) {
           "I must work = ich muss arbeiten",
           "you can come (informal singular) = du kannst kommen",
           "we should leave = wir sollten gehen",
-          "Finite modal sits in second position, infinitive goes to end: Ich muss heute arbeiten.",
+          "Finite modal sits in second position, infinitive goes to end: Ich muss heute arbeiten. (= I must work today.)",
           "Word-order frame helps scanning: [V2 modal] ... [infinitive-final]."
         ]
       }
@@ -1895,15 +1892,15 @@ function getGrammarTeachingSections(levelKey) {
       {
         title: "Konjunktiv and reported stance",
         items: [
-          "Use würde + infinitive or hätte/wäre forms for hypothesis and distancing.",
+          "Use würde + infinitive or hätte/wäre forms for hypothesis and distancing: Ich würde gehen. (= I would go.) / Ich hätte das gewusst. (= I would have known that.)",
           "Reported speech can use Konjunktiv I in formal registers."
         ]
       },
       {
         title: "Clause architecture",
         items: [
-          "Relative clauses are verb-final: ..., die gestern angekommen ist.",
-          "Multi-clause texts need clear connector logic (obwohl, während, sofern).",
+          "Relative clauses are verb-final: ..., die gestern angekommen ist. (= ...who arrived yesterday.)",
+          "Multi-clause texts need clear connector logic: obwohl (= although), während (= while), sofern (= provided that).",
           "Place heavy/new information near clause end for natural information flow."
         ]
       }
@@ -1915,7 +1912,7 @@ function getGrammarTeachingSections(levelKey) {
       title: "Expert grammar control",
       items: [
         "Maintain precise scope across nested clauses and parenthetical inserts.",
-        "Use connector choice to encode epistemic stance: obwohl vs. während vs. sofern.",
+        "Use connector choice to encode epistemic stance: obwohl (= although) vs. während (= while) vs. sofern (= provided that).",
         "Prefer structurally explicit phrasing when ambiguity risk is high."
       ]
     }
@@ -1928,15 +1925,15 @@ function getVocabularyTeachingSections(levelKey) {
       {
         title: "High-frequency chunks",
         items: [
-          "Learn phrases as chunks: Wie geht es Ihnen?, Ich hätte gern ...",
-          "Store noun with article and plural: das Buch, die Bücher."
+          "Learn phrases as chunks: Wie geht es Ihnen? (= How are you?), Ich hätte gern... (= I would like...)",
+          "Store noun with article and plural: das Buch (= the book), die Bücher (= the books)."
         ]
       },
       {
         title: "Word-family logic",
         items: [
-          "Build families: lernen, der Lerner, das Lernen.",
-          "Prefix patterns help prediction: verstehen, aufstehen, bestellen."
+          "Build families: lernen (= to learn), der Lerner (= the learner), das Lernen (= the learning).",
+          "Prefix patterns help prediction: verstehen (= to understand), aufstehen (= to stand up), bestellen (= to order)."
         ]
       }
     ];
@@ -1947,15 +1944,15 @@ function getVocabularyTeachingSections(levelKey) {
       {
         title: "Collocation and register",
         items: [
-          "Prefer natural pairings: eine Entscheidung treffen, eine Frage stellen.",
-          "Track formal vs informal alternatives: erhalten vs kriegen."
+          "Prefer natural pairings: eine Entscheidung treffen (= to make a decision), eine Frage stellen (= to ask a question).",
+          "Track formal vs informal alternatives: erhalten (= to receive, formal) vs kriegen (= to get, informal)."
         ]
       },
       {
         title: "Precision over literal mapping",
         items: [
           "One English word may map to multiple German choices by context.",
-          "Check preposition partners with verbs: warten auf, sprechen über."
+          "Check preposition partners with verbs: warten auf (= to wait for), sprechen über (= to speak about)."
         ]
       }
     ];
@@ -1973,7 +1970,7 @@ function getVocabularyTeachingSections(levelKey) {
       {
         title: "Argument vocabulary",
         items: [
-          "Signal stance with discourse verbs: behaupten, einwenden, folgern.",
+          "Signal stance with discourse verbs: behaupten (= to claim), einwenden (= to object), folgern (= to conclude).",
           "Use hedging vocabulary for calibrated certainty."
         ]
       }
@@ -2062,15 +2059,15 @@ function getSpeakingTeachingSections(levelKey) {
       {
         title: "Conversation frames",
         items: [
-          "Memorize opener-response pairs: Guten Tag. - Guten Tag.",
-          "Use short safe frames: Ich komme aus ..., Ich möchte ..."
+          "Memorize opener-response pairs: Guten Tag. - Guten Tag. (= Good day. - Good day.)",
+          "Use short safe frames: Ich komme aus ... (= I come from ...), Ich möchte ... (= I would like ...)"
         ]
       },
       {
         title: "Turn-taking logic",
         items: [
           "Ask one clear question, then pause for answer.",
-          "Use clarification prompts: Können Sie das bitte wiederholen?"
+          "Use clarification prompts: Können Sie das bitte wiederholen? (= Could you please repeat that?)"
         ]
       }
     ];
@@ -2082,14 +2079,14 @@ function getSpeakingTeachingSections(levelKey) {
         title: "Extended responses",
         items: [
           "Build 3-part turns: claim, reason, short example.",
-          "Use connectors for flow: zuerst, dann, deshalb."
+          "Use connectors for flow: zuerst (= first), dann (= then), deshalb (= therefore)."
         ]
       },
       {
         title: "Interaction management",
         items: [
           "Signal partial agreement before disagreement for smoother dialogue.",
-          "Repair quickly: Ich meine..., anders gesagt..."
+          "Repair quickly: Ich meine... (= What I mean is...), anders gesagt... (= In other words...)"
         ]
       }
     ];
@@ -2127,7 +2124,7 @@ function getListeningTeachingSections(levelKey) {
         title: "First-pass listening",
         items: [
           "Catch anchors first: who, where, when.",
-          "Use known function words as structure cues: und, aber, weil."
+          "Use known function words as structure cues: und (= and), aber (= but), weil (= because)."
         ]
       },
       {
@@ -2145,7 +2142,7 @@ function getListeningTeachingSections(levelKey) {
       {
         title: "Detail extraction",
         items: [
-          "Track time/place markers and modality (muss, kann, sollte).",
+          "Track time/place markers and modality: muss (= must), kann (= can), sollte (= should).",
           "Notice clause boundaries to avoid mis-grouping meaning."
         ]
       },
@@ -2166,7 +2163,7 @@ function getListeningTeachingSections(levelKey) {
         items: [
           "Chunk long sentences by connectors and intonation breaks.",
           "Separate factual content from evaluation stance in real time.",
-          "Track concession patterns: obwohl..., dennoch...."
+          "Track concession patterns: obwohl... (= although...), dennoch... (= nevertheless...)"
         ]
       }
     ];
@@ -2418,22 +2415,6 @@ function renderVariantStatus(levelKey, chapterKey) {
 
   variantStatus.textContent = `Variant ${variantIdx + 1}/${VARIANT_COUNT} | Question ${questionIdx + 1}/${questionCount} | Answered ${answeredCount}/${questionCount}${scoreText}`;
 
-  renderUnlockStatus(levelKey, chapterKey, passedCount);
-}
-
-function renderUnlockStatus(levelKey, chapterKey, passedCountOverride) {
-  const currentPassed =
-    typeof passedCountOverride === "number"
-      ? passedCountOverride
-      : getPassedVariantCount(levelKey, chapterKey);
-
-  const next = nextLevel(levelKey);
-  if (!next) {
-    unlockStatus.textContent = `Completed variants in this track: ${currentPassed}/${VARIANT_COUNT}. You are at the highest level.`;
-    return;
-  }
-
-  unlockStatus.textContent = `${curriculum[levelKey].levelName} ${chapterNames[chapterKey]} passed variants: ${currentPassed}/${REQUIRED_PASSED_VARIANTS} needed to unlock ${curriculum[next].levelName}.`;
 }
 
 function maybeFinalizeVariant(levelKey, chapterKey, variantIdx) {
@@ -2534,28 +2515,156 @@ function initializeQuizVariants() {
 }
 
 function buildQuizVariants(baseQuestions) {
+  const uniquePool = dedupeQuestionPool(baseQuestions);
   const variants = [];
-  const questionCount = baseQuestions.length;
+  const questionCount = Math.min(QUESTIONS_PER_VARIANT, uniquePool.length);
 
   for (let variantIdx = 0; variantIdx < VARIANT_COUNT; variantIdx += 1) {
+    const usedIndexes = new Set();
+    const usedResponseKeys = new Set();
     const questions = [];
+    let sourceIdx = (variantIdx * questionCount) % uniquePool.length;
+    let attempts = 0;
 
-    for (let qIdx = 0; qIdx < questionCount; qIdx += 1) {
-      const source = baseQuestions[(qIdx + variantIdx) % questionCount];
-
-      if (source.type === "text" || source.type === "speech") {
-        questions.push({ ...source });
+    while (questions.length < questionCount && attempts < uniquePool.length * 2) {
+      attempts += 1;
+      if (usedIndexes.has(sourceIdx)) {
+        sourceIdx = (sourceIdx + 1) % uniquePool.length;
         continue;
       }
 
+      const source = uniquePool[sourceIdx];
+
+      if (source.type === "text" || source.type === "speech") {
+        const responseKey = normalizeAnswerText(getCorrectAnswerText(source));
+        if (!responseKey || usedResponseKeys.has(responseKey)) {
+          sourceIdx = (sourceIdx + 1) % uniquePool.length;
+          continue;
+        }
+
+        usedResponseKeys.add(responseKey);
+        usedIndexes.add(sourceIdx);
+        questions.push({ ...source });
+        sourceIdx = (sourceIdx + 1) % uniquePool.length;
+        continue;
+      }
+
+      usedIndexes.add(sourceIdx);
+      const qIdx = questions.length;
       const shift = (variantIdx + qIdx) % source.options.length;
       questions.push(rotateOptions(source, shift));
+      sourceIdx = (sourceIdx + 1) % uniquePool.length;
     }
 
     variants.push({ questions });
   }
 
   return variants;
+}
+
+function prepareQuizPools() {
+  levelKeys.forEach((levelKey) => {
+    chapterKeys.forEach((chapterKey) => {
+      const chapterData = curriculum[levelKey].chapters[chapterKey];
+      chapterData.quiz = buildUniqueQuestionPool(chapterData.quiz, chapterData.phrases, chapterNames[chapterKey]);
+    });
+  });
+}
+
+function buildUniqueQuestionPool(baseQuestions, phrases, chapterLabel) {
+  let pool = dedupeQuestionPool(baseQuestions);
+
+  // Keep speaking/writing custom input/speech quizzes intact.
+  const hasTypedOrSpeech = pool.some((item) => item.type === "text" || item.type === "speech");
+  if (hasTypedOrSpeech) {
+    return pool;
+  }
+
+  const generated = buildPhraseDerivedQuestions(phrases, chapterLabel, MIN_QUESTION_POOL_SIZE * 2);
+  pool = dedupeQuestionPool(pool.concat(generated));
+
+  if (pool.length > MIN_QUESTION_POOL_SIZE) {
+    return pool;
+  }
+
+  return pool;
+}
+
+function buildPhraseDerivedQuestions(phrases, chapterLabel, count) {
+  if (!Array.isArray(phrases) || phrases.length < 2) {
+    return [];
+  }
+
+  const questions = [];
+  const enPrompts = [
+    "Choose the best German translation for",
+    "Which German line matches",
+    "Pick the correct German rendering of",
+    "Select the natural German sentence for",
+    "Identify the correct German equivalent of",
+    "Which option correctly translates",
+    "Find the best German expression for",
+    "Choose the German wording for",
+    "Pick the German line that means"
+  ];
+  const dePrompts = [
+    "Choose the best English meaning of",
+    "Which English line matches",
+    "Pick the correct English rendering of",
+    "Select the natural English sentence for",
+    "Identify the correct English equivalent of",
+    "Which option correctly translates",
+    "Find the best English expression for",
+    "Choose the English wording for",
+    "Pick the English line that means"
+  ];
+
+  phrases.forEach((source, sourceIdx) => {
+    const distractorA = phrases[(sourceIdx + 1) % phrases.length];
+    const distractorB = phrases[(sourceIdx + 2) % phrases.length];
+    const distractorC = phrases[(sourceIdx + 3) % phrases.length];
+
+    enPrompts.forEach((prompt) => {
+      const options = dedupeOptions([source.german, distractorA.german, distractorB.german, distractorC.german]);
+      const fixed = padOptions(options, source.german);
+      questions.push({
+        question: `${chapterLabel}: ${prompt} "${source.english}"?`,
+        options: fixed,
+        answer: fixed.indexOf(source.german)
+      });
+    });
+
+    dePrompts.forEach((prompt) => {
+      const options = dedupeOptions([source.english, distractorA.english, distractorB.english, distractorC.english]);
+      const fixed = padOptions(options, source.english);
+      questions.push({
+        question: `${chapterLabel}: ${prompt} "${source.german}"?`,
+        options: fixed,
+        answer: fixed.indexOf(source.english)
+      });
+    });
+  });
+
+  return questions.slice(0, count);
+}
+
+function dedupeQuestionPool(questions) {
+  const seen = new Set();
+  const unique = [];
+
+  questions.forEach((item) => {
+    const correct = getCorrectAnswerText(item);
+    const key = `${item.type || "mc"}|||${item.question}|||${correct}`;
+
+    if (seen.has(key)) {
+      return;
+    }
+
+    seen.add(key);
+    unique.push(item);
+  });
+
+  return unique;
 }
 
 function rotateOptions(question, shift) {
@@ -2600,7 +2709,7 @@ function buildGeneralAutoQuiz(phrases, chapterLabel) {
       const options = dedupeOptions([source.german, distractorA.german, distractorB.german, distractorC.german]);
       const fixed = padOptions(options, source.german);
       questions.push({
-        question: `${chapterLabel} ${i + 1}/10: Choose the best German translation for "${source.english}".`,
+        question: `${chapterLabel}: Choose the best German translation for "${source.english}".`,
         options: fixed,
         answer: fixed.indexOf(source.german)
       });
@@ -2608,7 +2717,7 @@ function buildGeneralAutoQuiz(phrases, chapterLabel) {
       const options = dedupeOptions([source.english, distractorA.english, distractorB.english, distractorC.english]);
       const fixed = padOptions(options, source.english);
       questions.push({
-        question: `${chapterLabel} ${i + 1}/10: Choose the best English meaning of "${source.german}".`,
+        question: `${chapterLabel}: Choose the best English meaning of "${source.german}".`,
         options: fixed,
         answer: fixed.indexOf(source.english)
       });
@@ -2631,7 +2740,7 @@ function buildListeningAutoQuiz(phrases, chapterLabel) {
       const options = dedupeOptions([source.english, distractorA.english, distractorB.english, distractorC.english]);
       const fixed = padOptions(options, source.english);
       questions.push({
-        question: `${chapterLabel} ${i + 1}/10: Listen and choose the best English meaning.`,
+        question: `${chapterLabel}: Listen and choose the best English meaning.`,
         promptHint: "Play the German audio, then choose the matching translation.",
         audioText: source.german,
         audioLang: "de-DE",
@@ -2644,7 +2753,7 @@ function buildListeningAutoQuiz(phrases, chapterLabel) {
     const options = dedupeOptions([source.german, distractorA.german, distractorB.german, distractorC.german]);
     const fixed = padOptions(options, source.german);
     questions.push({
-      question: `${chapterLabel} ${i + 1}/10: Listen and choose the exact German phrase you hear.`,
+      question: `${chapterLabel}: Listen and choose the exact German phrase you hear.`,
       promptHint: "Play the audio and identify the spoken German phrase.",
       audioText: source.german,
       audioLang: "de-DE",
@@ -2658,21 +2767,40 @@ function buildListeningAutoQuiz(phrases, chapterLabel) {
 
 function buildSpeakingAutoQuiz(phrases, chapterLabel) {
   const questions = [];
+  const promptTemplates = [
+    'Speak the German translation for "{en}".',
+    'Say the correct German sentence for "{en}".',
+    'Pronounce the German equivalent of "{en}".',
+    'Read aloud the German line that means "{en}".',
+    'Use your microphone to say "{en}" in German.',
+    'Speak the natural German wording for "{en}".',
+    'Say the full German phrase for "{en}".',
+    'Pronounce the exact German expression for "{en}".',
+    'Give the spoken German translation of "{en}".',
+    'Say the target sentence in German for "{en}".',
+    'Use spoken German to render "{en}".',
+    'Speak "{en}" as a complete German sentence.',
+    'Say the precise German version of "{en}".',
+    'Record yourself saying the German for "{en}".',
+    'Speak the expected German phrase that means "{en}".'
+  ];
 
-  for (let i = 0; i < 10; i += 1) {
-    const source = phrases[i % phrases.length];
+  const needed = VARIANT_COUNT * QUESTIONS_PER_VARIANT;
 
-    questions.push({
-      type: "speech",
-      question: `${chapterLabel} ${i + 1}/10: Speak the German translation for "${source.english}".`,
-      promptHint: "Play the target audio, then use your microphone and submit when your spoken phrase matches.",
-      audioText: source.german,
-      audioLang: "de-DE",
-      expectedSpeech: source.german
+  phrases.forEach((source) => {
+    promptTemplates.forEach((template) => {
+      questions.push({
+        type: "speech",
+        question: `${chapterLabel}: ${template.replace("{en}", source.english)}`,
+        promptHint: "Play the target audio, then use your microphone and submit when your spoken phrase matches.",
+        audioText: source.german,
+        audioLang: "de-DE",
+        expectedSpeech: source.german
+      });
     });
-  }
+  });
 
-  return questions;
+  return dedupeQuestionPool(questions).slice(0, needed);
 }
 
 function buildWritingAutoQuiz(phrases, chapterLabel, levelKey) {
@@ -2696,7 +2824,7 @@ function buildWritingAutoQuiz(phrases, chapterLabel, levelKey) {
       ]);
       const fixed = padOptions(options, source.german);
       questions.push({
-        question: `${chapterLabel} ${i + 1}/10: Which option is the best written German sentence for "${source.english}"?`,
+        question: `${chapterLabel}: Which option is the best written German sentence for "${source.english}"?`,
         promptHint: "Focus on grammar, capitalization, and punctuation quality.",
         options: fixed,
         answer: fixed.indexOf(source.german)
@@ -2712,7 +2840,7 @@ function buildWritingAutoQuiz(phrases, chapterLabel, levelKey) {
     const fixed = padOptions(options, correct);
 
     questions.push({
-      question: `${chapterLabel} ${i + 1}/10: Choose the line with correct capitalization and punctuation.`,
+      question: `${chapterLabel}: Choose the line with correct capitalization and punctuation.`,
       promptHint: "Pick the version that would be acceptable in clear written German.",
       options: fixed,
       answer: fixed.indexOf(correct)
@@ -2724,16 +2852,40 @@ function buildWritingAutoQuiz(phrases, chapterLabel, levelKey) {
 
 function buildWritingTextInputQuiz(phrases, chapterLabel, levelKey) {
   const questions = [];
+  const promptTemplates = [
+    'Write the exact German translation for "{en}".',
+    'Type the German sentence for "{en}".',
+    'Provide the precise German equivalent of "{en}".',
+    'Enter the correct German rendering of "{en}".',
+    'Write "{en}" in natural German.',
+    'Give the exact German line matching "{en}".',
+    'Type the full German sentence that means "{en}".',
+    'Provide the correct German sentence for "{en}".',
+    'Write the formal German wording for "{en}".',
+    'Enter the accurate German expression for "{en}".',
+    'Write the German translation with exact spelling: "{en}".',
+    'Type the sentence in German: "{en}".',
+    'Produce the exact German translation (no paraphrase) for "{en}".'
+  ];
 
-  for (let i = 0; i < 10; i += 1) {
-    const source = phrases[i % phrases.length];
-    const hint = levelKey === "expert"
-      ? "Exact spelling, capitalization, and punctuation required."
-      : "Exact spelling and capitalization required.";
+  const needed = VARIANT_COUNT * QUESTIONS_PER_VARIANT;
+  const hint = levelKey === "expert"
+    ? "Minor punctuation/capitalization variation is accepted; core spelling and wording must match."
+    : "Minor punctuation/capitalization variation is accepted; wording should still match.";
+
+  if (!Array.isArray(phrases) || phrases.length === 0) {
+    return questions;
+  }
+
+  for (let i = 0; i < needed; i += 1) {
+    const phraseIdx = i % phrases.length;
+    const templateIdx = Math.floor(i / phrases.length) % promptTemplates.length;
+    const source = phrases[phraseIdx];
+    const template = promptTemplates[templateIdx];
 
     questions.push({
       type: "text",
-      question: `${chapterLabel} ${i + 1}/10: Write the exact German translation for "${source.english}".`,
+      question: `${chapterLabel}: ${template.replace("{en}", source.english)}`,
       promptHint: hint,
       placeholder: "Type the full German sentence",
       answerText: source.german,
@@ -2741,21 +2893,93 @@ function buildWritingTextInputQuiz(phrases, chapterLabel, levelKey) {
     });
   }
 
-  return questions;
+  return dedupeQuestionPool(questions).slice(0, needed);
 }
 
 function normalizeAnswerText(value) {
   if (typeof value !== "string") {
     return "";
   }
-  return value.trim().replace(/\s+/g, " ");
+
+  const unified = value
+    .normalize("NFKC")
+    .replace(/[’`´]/g, "'")
+    .replace(/[“”„]/g, '"')
+    .replace(/[.,!?;:()\[\]{}"']/g, " ")
+    .toLowerCase();
+
+  return canonicalizeGermanSpelling(unified).trim().replace(/\s+/g, " ");
 }
 
 function isCorrectTextAnswer(question, typedValue) {
   const normalizedTyped = normalizeAnswerText(typedValue);
   const accepted = Array.isArray(question.acceptAnswers) ? question.acceptAnswers : [question.answerText];
 
-  return accepted.some((candidate) => normalizeAnswerText(candidate) === normalizedTyped);
+  return accepted.some((candidate) => {
+    const normalizedCandidate = normalizeAnswerText(candidate);
+
+    if (normalizedCandidate === normalizedTyped) {
+      return true;
+    }
+
+    if (!normalizedCandidate || !normalizedTyped) {
+      return false;
+    }
+
+    const expectedWords = normalizedCandidate.split(" ");
+    const typedWords = normalizedTyped.split(" ");
+    if (Math.abs(expectedWords.length - typedWords.length) > 1) {
+      return false;
+    }
+
+    const distance = levenshteinDistance(normalizedCandidate, normalizedTyped);
+    const allowed = Math.max(1, Math.floor(Math.max(normalizedCandidate.length, normalizedTyped.length) * 0.08));
+    return distance <= allowed;
+  });
+}
+
+function canonicalizeGermanSpelling(text) {
+  return text
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss");
+}
+
+function levenshteinDistance(a, b) {
+  const aLen = a.length;
+  const bLen = b.length;
+
+  if (aLen === 0) {
+    return bLen;
+  }
+
+  if (bLen === 0) {
+    return aLen;
+  }
+
+  const matrix = Array.from({ length: aLen + 1 }, () => new Array(bLen + 1).fill(0));
+
+  for (let i = 0; i <= aLen; i += 1) {
+    matrix[i][0] = i;
+  }
+
+  for (let j = 0; j <= bLen; j += 1) {
+    matrix[0][j] = j;
+  }
+
+  for (let i = 1; i <= aLen; i += 1) {
+    for (let j = 1; j <= bLen; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      matrix[i][j] = Math.min(
+        matrix[i - 1][j] + 1,
+        matrix[i][j - 1] + 1,
+        matrix[i - 1][j - 1] + cost
+      );
+    }
+  }
+
+  return matrix[aLen][bLen];
 }
 
 function getCorrectAnswerText(question) {
@@ -3044,10 +3268,6 @@ function loadProgress() {
       });
     });
 
-    if (!isLevelUnlocked(next.activeLevel, next.activeChapter, next.variantState)) {
-      next.activeLevel = highestUnlockedLevel(next.activeChapter, next.variantState);
-    }
-
     return next;
   } catch {
     return structuredClone(defaultProgress);
@@ -3085,31 +3305,6 @@ function nextLevel(levelKey) {
     return null;
   }
   return levelOrder[idx + 1];
-}
-
-function isLevelUnlocked(levelKey, chapterKey, sourceVariantState = progress.variantState) {
-  const levelIdx = levelOrder.indexOf(levelKey);
-  if (levelIdx === -1) {
-    return false;
-  }
-
-  if (levelIdx === 0) {
-    return true;
-  }
-
-  const priorLevel = levelOrder[levelIdx - 1];
-  return getPassedVariantCount(priorLevel, chapterKey, sourceVariantState) >= REQUIRED_PASSED_VARIANTS;
-}
-
-function highestUnlockedLevel(chapterKey, sourceVariantState = progress.variantState) {
-  for (let idx = levelOrder.length - 1; idx >= 0; idx -= 1) {
-    const candidate = levelOrder[idx];
-    if (isLevelUnlocked(candidate, chapterKey, sourceVariantState)) {
-      return candidate;
-    }
-  }
-
-  return "beginner";
 }
 
 function getQuestionCount(levelKey, chapterKey) {
